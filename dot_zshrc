@@ -19,8 +19,7 @@ ZSH_THEME="powerlevel10k/powerlevel10k"
 ZSH_AUTOSUGGEST_STRATEGY=(completion)
 plugins=(
 	battery
-	docker
-	docker-compose
+	podman
 	git
 	history-substring-search
 	pip
@@ -29,7 +28,32 @@ plugins=(
 	zsh-syntax-highlighting
 )
 
-source ${ZSH_CUSTOM:-~/.oh-my-zsh/custom}/plugins/zsh-autocomplete/zsh-autocomplete.plugin.zsh
+# 2026-12-02: Cache UV completions for 24 hours, or until UV is upgraded.
+# Register the directory before Oh My Zsh initializes completions.
+() {
+  local dir="$HOME/.zfunc"
+  local completion="$dir/_uv"
+  local uv_bin="${commands[uv]:-}"
+  local -a fresh=("$completion"(Nmh-24))
+
+  [[ -n "$uv_bin" ]] || return 0
+
+  if (( ! ${#fresh} )) || [[ "$uv_bin" -nt "$completion" ]]; then
+    mkdir -p "$dir" || return 0
+    local tmp="$completion.$$.tmp"
+
+    if "$uv_bin" generate-shell-completion zsh > "$tmp" &&
+       [[ -s "$tmp" ]]; then
+      mv -f "$tmp" "$completion"
+    else
+      rm -f "$tmp"
+    fi
+  fi
+
+  (( ${fpath[(Ie)$dir]} )) || fpath=("$dir" $fpath)
+}
+
+# source ${ZSH_CUSTOM:-~/.oh-my-zsh/custom}/plugins/zsh-autocomplete/zsh-autocomplete.plugin.zsh
 source $ZSH/oh-my-zsh.sh
 
 # User configuration
@@ -58,10 +82,6 @@ fi
 
 eval "$(atuin init zsh)"
 
-# Cargo
-source "$HOME/.cargo/env"
-
-# UV
-eval "$(uv generate-shell-completion zsh)"
-
-alias docker-compose="docker compose"
+# Interactive compatibility aliases; scripts should invoke podman directly.
+alias docker="podman"
+alias docker-compose="podman-compose"
